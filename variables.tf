@@ -66,6 +66,7 @@ Optional:
     - tags
     - tags_all
     - vpc_security_group_ids
+    - warning_event_categories
     - restore_to_point_in_time (block):
         - restore_to_time (optional)
         - restore_type (optional)
@@ -89,42 +90,14 @@ Optional:
         - max_capacity (required)
         - min_capacity (required)
         - seconds_until_auto_pause (optional)
+    - timeouts (block):
+        - create (optional)
+        - delete (optional)
+        - update (optional)
 EOT
 
   type = map(object({
     engine                                = string
-    global_cluster_identifier             = optional(string)
-    iam_database_authentication_enabled   = optional(bool)
-    iam_roles                             = optional(set(string))
-    iops                                  = optional(number)
-    kms_key_id                            = optional(string)
-    manage_master_user_password           = optional(bool)
-    master_password                       = optional(string)
-    master_password_wo                    = optional(string)
-    master_password_wo_version            = optional(number)
-    master_user_secret_kms_key_id         = optional(string)
-    master_username                       = optional(string)
-    monitoring_interval                   = optional(number)
-    monitoring_role_arn                   = optional(string)
-    final_snapshot_identifier             = optional(string)
-    network_type                          = optional(string)
-    performance_insights_kms_key_id       = optional(string)
-    performance_insights_retention_period = optional(number)
-    port                                  = optional(number)
-    preferred_backup_window               = optional(string)
-    preferred_maintenance_window          = optional(string)
-    region                                = optional(string)
-    replication_source_identifier         = optional(string)
-    skip_final_snapshot                   = optional(bool)
-    snapshot_identifier                   = optional(string)
-    source_region                         = optional(string)
-    storage_encrypted                     = optional(bool)
-    storage_type                          = optional(string)
-    tags                                  = optional(map(string))
-    performance_insights_enabled          = optional(bool)
-    tags_all                              = optional(map(string))
-    engine_version                        = optional(string)
-    engine_lifecycle_support              = optional(string)
     allocated_storage                     = optional(number)
     allow_major_version_upgrade           = optional(bool)
     apply_immediately                     = optional(bool)
@@ -138,8 +111,8 @@ EOT
     cluster_members                       = optional(set(string))
     cluster_scalability_type              = optional(string)
     copy_tags_to_snapshot                 = optional(bool)
-    engine_mode                           = optional(string)
     database_insights_mode                = optional(string)
+    database_name                         = optional(string)
     db_cluster_instance_class             = optional(string)
     db_cluster_parameter_group_name       = optional(string)
     db_instance_parameter_group_name      = optional(string)
@@ -153,8 +126,41 @@ EOT
     enable_http_endpoint                  = optional(bool)
     enable_local_write_forwarding         = optional(bool)
     enabled_cloudwatch_logs_exports       = optional(set(string))
-    database_name                         = optional(string)
+    engine_lifecycle_support              = optional(string)
+    engine_mode                           = optional(string)
+    engine_version                        = optional(string)
+    final_snapshot_identifier             = optional(string)
+    global_cluster_identifier             = optional(string)
+    iam_database_authentication_enabled   = optional(bool)
+    iam_roles                             = optional(set(string))
+    iops                                  = optional(number)
+    kms_key_id                            = optional(string)
+    manage_master_user_password           = optional(bool)
+    master_password                       = optional(string)
+    master_password_wo                    = optional(string)
+    master_password_wo_version            = optional(number)
+    master_user_secret_kms_key_id         = optional(string)
+    master_username                       = optional(string)
+    monitoring_interval                   = optional(number)
+    monitoring_role_arn                   = optional(string)
+    network_type                          = optional(string)
+    performance_insights_enabled          = optional(bool)
+    performance_insights_kms_key_id       = optional(string)
+    performance_insights_retention_period = optional(number)
+    port                                  = optional(number)
+    preferred_backup_window               = optional(string)
+    preferred_maintenance_window          = optional(string)
+    region                                = optional(string)
+    replication_source_identifier         = optional(string)
+    skip_final_snapshot                   = optional(bool)
+    snapshot_identifier                   = optional(string)
+    source_region                         = optional(string)
+    storage_encrypted                     = optional(bool)
+    storage_type                          = optional(string)
+    tags                                  = optional(map(string))
+    tags_all                              = optional(map(string))
     vpc_security_group_ids                = optional(set(string))
+    warning_event_categories              = optional(set(string))
     restore_to_point_in_time = optional(object({
       restore_to_time            = optional(string)
       restore_type               = optional(string)
@@ -182,6 +188,11 @@ EOT
       min_capacity             = number
       seconds_until_auto_pause = optional(number)
     }))
+    timeouts = optional(object({
+      create = optional(string)
+      delete = optional(string)
+      update = optional(string)
+    }))
   }))
   validation {
     condition = alltrue([
@@ -202,6 +213,22 @@ EOT
   validation {
     condition = alltrue([
       for k, v in var.rds_clusters : (
+        v.enabled_cloudwatch_logs_exports == null || (alltrue([for x in v.enabled_cloudwatch_logs_exports : contains(["audit", "error", "general", "iam-db-auth-error", "instance", "postgresql", "slowquery", "upgrade"], x)]))
+      )
+    ])
+    error_message = "must be one of: \"audit\", \"error\", \"general\", \"iam-db-auth-error\", \"instance\", \"postgresql\", \"slowquery\", \"upgrade\""
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.rds_clusters : (
+        v.engine_lifecycle_support == null || (contains(["open-source-rds-extended-support", "open-source-rds-extended-support-disabled"], v.engine_lifecycle_support))
+      )
+    ])
+    error_message = "must be one of: \"open-source-rds-extended-support\", \"open-source-rds-extended-support-disabled\""
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.rds_clusters : (
         v.master_user_secret_kms_key_id == null || (length(v.master_user_secret_kms_key_id) >= 1)
       )
     ])
@@ -214,6 +241,22 @@ EOT
       )
     ])
     error_message = "[from verify.ValidKMSKeyID: invalid when len(value) > 2048]"
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.rds_clusters : (
+        v.network_type == null || (contains(["DUAL", "IPV4"], v.network_type))
+      )
+    ])
+    error_message = "must be one of: \"DUAL\", \"IPV4\""
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.rds_clusters : (
+        v.restore_to_point_in_time == null || (v.restore_to_point_in_time.restore_type == null || (contains(["copy-on-write", "full-copy"], v.restore_to_point_in_time.restore_type)))
+      )
+    ])
+    error_message = "must be one of: \"copy-on-write\", \"full-copy\""
   }
   validation {
     condition = alltrue([
@@ -234,6 +277,14 @@ EOT
   validation {
     condition = alltrue([
       for k, v in var.rds_clusters : (
+        v.scaling_configuration == null || (v.scaling_configuration.timeout_action == null || (contains(["ForceApplyCapacityChange", "RollbackCapacityChange"], v.scaling_configuration.timeout_action)))
+      )
+    ])
+    error_message = "must be one of: \"ForceApplyCapacityChange\", \"RollbackCapacityChange\""
+  }
+  validation {
+    condition = alltrue([
+      for k, v in var.rds_clusters : (
         v.serverlessv2_scaling_configuration == null || (v.serverlessv2_scaling_configuration.min_capacity >= 0 && v.serverlessv2_scaling_configuration.min_capacity <= 256)
       )
     ])
@@ -247,6 +298,6 @@ EOT
     ])
     error_message = "must be between 300 and 86400"
   }
-  # Note: 24 additional provider-side validators are enforced at apply time but not mirrored as validation{} blocks here (bespoke or non-mechanically-translatable).
+  # Note: 19 additional provider-side validators are enforced at apply time but not mirrored as validation{} blocks here (bespoke or non-mechanically-translatable).
 }
 
